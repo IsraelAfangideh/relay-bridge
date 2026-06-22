@@ -1,0 +1,13 @@
+# Dependencies
+node_modules/
+
+# Secrets — never commit real credentials
+.env
+
+# Local database (and WAL/SHM sidecars)
+relay.db
+relay.db-shm
+relay.db-wal
+
+# OS noise
+.DS_Store

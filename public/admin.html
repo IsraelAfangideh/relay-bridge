@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Relay · Review Queue</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font: 15px/1.5 system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.3rem; }
+    .empty { opacity: 0.6; padding: 2rem 0; }
+    .card { border: 1px solid #8884; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+    .route { font-size: 0.85rem; opacity: 0.75; margin-bottom: 0.5rem; }
+    .route .chan { opacity: 0.6; }
+    .reason { display: inline-block; font-size: 0.75rem; background: #e0701020; color: #b25000;
+              border-radius: 999px; padding: 0.1rem 0.6rem; margin-bottom: 0.5rem; }
+    .orig { font-size: 0.8rem; opacity: 0.6; margin: 0.25rem 0; }
+    textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 0.5rem;
+               border-radius: 8px; border: 1px solid #8886; resize: vertical; }
+    .actions { margin-top: 0.6rem; display: flex; gap: 0.5rem; }
+    button { font: inherit; padding: 0.4rem 0.9rem; border-radius: 8px; border: 1px solid #8886; cursor: pointer; }
+    .approve { background: #1a7f37; color: #fff; border-color: #1a7f37; }
+    .reject { background: transparent; color: #c33; border-color: #c336; }
+  </style>
+</head>
+<body>
+  <h1>Review queue <span id="count"></span></h1>
+  <p class="empty" id="status">Loading…</p>
+  <div id="queue"></div>
+
+  <script>
+    const api = (path, opts) => fetch(path, opts).then((r) => r.json());
+
+    // Build a small element with text set safely via textContent (never innerHTML).
+    function el(tag, opts = {}, children = []) {
+      const node = document.createElement(tag);
+      if (opts.class) node.className = opts.class;
+      if (opts.text != null) node.textContent = opts.text;
+      if (opts.value != null) node.value = opts.value;
+      if (opts.rows != null) node.rows = opts.rows;
+      if (opts.onclick) node.onclick = opts.onclick;
+      for (const child of children) node.appendChild(child);
+      return node;
+    }
+
+    function card(m) {
+      const textarea = el('textarea', { rows: 3, value: m.body });
+
+      const route = el('div', { class: 'route' }, [
+        el('span', { text: `${m.from_alias} → ${m.to_alias} ` }),
+        el('span', { class: 'chan', text: `(${m.to_channel})` }),
+      ]);
+
+      const approve = el('button', { class: 'approve', text: 'Approve & send', onclick: async () => {
+        await api(`/admin/messages/${m.id}/approve`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ body: textarea.value }),
+        });
+        load();
+      }});
+      const reject = el('button', { class: 'reject', text: 'Reject', onclick: async () => {
+        await api(`/admin/messages/${m.id}/reject`, { method: 'POST' });
+        load();
+      }});
+
+      return el('div', { class: 'card' }, [
+        route,
+        el('div', { class: 'reason', text: `held: ${m.reason ?? 'review'}` }),
+        el('div', { class: 'orig', text: `original: ${m.original_body}` }),
+        textarea,
+        el('div', { class: 'actions' }, [approve, reject]),
+      ]);
+    }
+
+    async function load() {
+      const queue = await api('/admin/queue');
+      document.getElementById('count').textContent = queue.length ? `(${queue.length})` : '';
+      const status = document.getElementById('status');
+      const container = document.getElementById('queue');
+      container.replaceChildren();
+      if (!queue.length) { status.textContent = 'Nothing waiting. All clear.'; return; }
+      status.textContent = '';
+      for (const m of queue) container.appendChild(card(m));
+    }
+
+    load();
+    setInterval(load, 5000); // poll for newly held messages
+  </script>
+</body>
+</html>
